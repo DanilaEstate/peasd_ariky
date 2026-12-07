@@ -462,13 +462,13 @@
       var progressBar = document.querySelector("#progress-bar");
 
       var config = {
-        dataUrl: "Build/28300a99b2ffaeba9f0556fa5228e16f.data",
+        dataUrl: "Build/f7fefed1105028667b627fafb0dd91f6.data",
         frameworkUrl: "Build/049fb357a6d63dac460f2a3401715a21.framework.js",
         codeUrl: "Build/1912e5480694ceb4cf43578dfb1b90de.wasm",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "DeshaCompany",
         productName: "Peasd Ariky",
-        productVersion: "0.882",
+        productVersion: "0.883",
         // Буфер рисования — не больше 2 пикселей на точку экрана. На айфонах devicePixelRatio = 3:
         // это ~3 млн пикселей каждый кадр (на 120 Гц — вдвое чаще), телефон грелся и не держал кадры.
         // На 2 картинка почти не отличается, а пикселей в 2,25 раза меньше.
@@ -520,8 +520,15 @@
           loader.remove();
         }, 500);
       }).catch((message) => {
-        // WebGPU на iOS Safari иногда не создаёт устройство с первого раза
-[Historical content shortened; 277 chars. Read file for exact content.]
+        // WebGPU на iOS Safari иногда не создаёт устройство с первого раза:
+        // тихо перезагружаем страницу один раз, чтобы игрок не видел ошибку.
+        if (!sessionStorage.getItem('unityRetry')) {
+          sessionStorage.setItem('unityRetry', '1');
+          location.reload();
+        } else {
+          sessionStorage.removeItem('unityRetry');
+          alert(message);
+        }
       });
     </script>
   </body>
