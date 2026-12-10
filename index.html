@@ -461,14 +461,61 @@
       var canvas = document.querySelector("#unity-canvas");
       var progressBar = document.querySelector("#progress-bar");
 
+
+      // Мягкое восстановление: WebGPU на iOS Safari иногда не создаёт текстуру
+      // уже после старта Unity (и Unity показывает свой alert). Перехватываем его
+      // и перезагружаем страницу, не показывая ошибку игроку. Попыток не больше трёх.
+      window.__unityRecovery = function (reason) {
+        try {
+          var tries = parseInt(sessionStorage.getItem('unityRetry') || '0', 10);
+          if (tries >= 3) {
+            sessionStorage.removeItem('unityRetry');
+            console.warn('[unity] recovery limit reached:', reason);
+            return false;
+          }
+          sessionStorage.setItem('unityRetry', String(tries + 1));
+          console.warn('[unity] recovering, reload #' + (tries + 1) + ':', reason);
+          setTimeout(function () { location.reload(); }, 250);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      };
+
+      // Unity показывает ошибки через alert(). Если это сбой WebGPU/устройства,
+      // молча перезагружаем страницу вместо сообщения об ошибке игроку.
+      (function () {
+        var origAlert = window.alert;
+        window.alert = function (msg) {
+          var text = String(msg == null ? '' : msg);
+          var gpuFail = /error occurred running the unity content|InvalidStateError|createTexture|GPUDevice|Uncaptured WebGPU|device lost/i.test(text);
+          if (gpuFail && window.__unityRecovery) {
+            if (window.__unityRecovery(text)) return;
+          }
+          return origAlert.apply(window, arguments);
+        };
+        window.addEventListener('error', function (ev) {
+          var text = String((ev && ev.message) || '');
+          if (/InvalidStateError|createTexture|GPUDevice|device lost/i.test(text) && window.__unityRecovery) {
+            window.__unityRecovery(text);
+          }
+        });
+        window.addEventListener('unhandledrejection', function (ev) {
+          var text = String((ev && ev.reason && (ev.reason.message || ev.reason)) || '');
+          if (/InvalidStateError|createTexture|GPUDevice|device lost/i.test(text) && window.__unityRecovery) {
+            window.__unityRecovery(text);
+          }
+        });
+      })();
+
       var config = {
-        dataUrl: "Build/f7fefed1105028667b627fafb0dd91f6.data",
+        dataUrl: "Build/cb36a28fdf5369deff2e7ea4db57ee91.data",
         frameworkUrl: "Build/049fb357a6d63dac460f2a3401715a21.framework.js",
         codeUrl: "Build/1912e5480694ceb4cf43578dfb1b90de.wasm",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "DeshaCompany",
         productName: "Peasd Ariky",
-        productVersion: "0.883",
+        productVersion: "0.884",
         // Буфер рисования — не больше 2 пикселей на точку экрана. На айфонах devicePixelRatio = 3:
         // это ~3 млн пикселей каждый кадр (на 120 Гц — вдвое чаще), телефон грелся и не держал кадры.
         // На 2 картинка почти не отличается, а пикселей в 2,25 раза меньше.
@@ -504,6 +551,11 @@
       }).then((unityInstance) => {
         window.__unityInstance = unityInstance;
 
+        // Игра запустилась нормально — сбрасываем счётчик попыток восстановления.
+        setTimeout(function () {
+          try { sessionStorage.removeItem('unityRetry'); } catch (e) {}
+        }, 8000);
+
         var bg = document.querySelector('.bg-img');
         var loader = document.querySelector('#loader-wrapper');
 
@@ -520,13 +572,8 @@
           loader.remove();
         }, 500);
       }).catch((message) => {
-        // WebGPU на iOS Safari иногда не создаёт устройство с первого раза:
-        // тихо перезагружаем страницу один раз, чтобы игрок не видел ошибку.
-        if (!sessionStorage.getItem('unityRetry')) {
-          sessionStorage.setItem('unityRetry', '1');
-          location.reload();
-        } else {
-          sessionStorage.removeItem('unityRetry');
+        // Не удалось запустить Unity (обычно WebGPU не создал устройство).
+        if (!window.__unityRecovery(message)) {
           alert(message);
         }
       });
